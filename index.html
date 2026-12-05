@@ -506,6 +506,11 @@ en: {
 /* --- タブ・見出し --- */
 "治療・直検ボード":"Treatment & Exam Board",
 "今日":"Today","治療":"Treatment","予定表":"Calendar","繁殖":"Breeding",
+"エクセルに書き出す":"Export to Excel",
+"いま入っている繁殖の記録を、そのままエクセルのファイルにします。シーズンの途中でも、何度でも使えます。":"Turns the breeding records now in the board into an Excel file. You can do this any time, mid-season too.",
+"シートは2枚です。1枚目が繁殖牝馬の一覧、2枚目が直検・妊娠鑑定の記録です。":"Two sheets: the mare list, then every exam and pregnancy check.",
+"ホーム画面のアイコンから開いているときは、共有の画面が出ます。「ファイルに保存」を選んでください。":"Opened from the home-screen icon, the share sheet appears. Choose \"Save to Files\".",
+"書き出しています…":"Exporting…","書き出しました":"Exported","書き出せませんでした":"Could not export",
 "今日の直検":"Exams today","今日の治療":"Care today",
 "名前":"Name","設定":"Settings","言語":"Language",
 "今週":"This week","全頭":"All mares","馬名でさがす":"Search by name","馬名・厩舎でさがす":"Search by name or barn","さがした結果":"Search results","その名前の馬は見つかりません。":"No mare with that name.","その名前・厩舎の馬は見つかりません。":"No mare with that name or barn.","消す":"Clear",
@@ -709,6 +714,11 @@ hi: {
 
 "治療・直検ボード":"इलाज और जाँच बोर्ड",
 "今日":"आज","治療":"इलाज","予定表":"कैलेंडर","繁殖":"प्रजनन",
+"エクセルに書き出す":"एक्सेल में निकालें",
+"いま入っている繁殖の記録を、そのままエクセルのファイルにします。シーズンの途中でも、何度でも使えます。":"बोर्ड में अभी दर्ज प्रजनन रिकॉर्ड को एक्सेल फ़ाइल बना देता है। सीज़न के बीच में भी, जितनी बार चाहें।",
+"シートは2枚です。1枚目が繁殖牝馬の一覧、2枚目が直検・妊娠鑑定の記録です。":"दो शीट: पहली घोड़ियों की सूची, दूसरी हर जाँच और गर्भ-परीक्षण।",
+"ホーム画面のアイコンから開いているときは、共有の画面が出ます。「ファイルに保存」を選んでください。":"होम स्क्रीन आइकॉन से खोलने पर शेयर शीट आती है। \"Save to Files\" चुनें।",
+"書き出しています…":"निकाला जा रहा है…","書き出しました":"निकाल दिया","書き出せませんでした":"निकाल नहीं सके",
 "今日の直検":"आज की जाँच","今日の治療":"आज की देखभाल",
 "名前":"नाम","設定":"सेटिंग","言語":"भाषा",
 "今週":"इस सप्ताह","全頭":"सभी घोड़ी","馬名でさがす":"नाम से खोजें","馬名・厩舎でさがす":"नाम या अस्तबल से खोजें","さがした結果":"खोज के नतीजे","その名前の馬は見つかりません。":"उस नाम की घोड़ी नहीं मिली।","その名前・厩舎の馬は見つかりません。":"उस नाम या अस्तबल की घोड़ी नहीं मिली।","消す":"मिटाएँ",
@@ -995,7 +1005,7 @@ function toast(msg){
 }
 
 /* 画面の版。設定のいちばん下に出ます。新しくしたらここも変えること */
-var APP_VERSION = "2026-11-26c";
+var APP_VERSION = "2026-12-05a";
 
 /* ============ 状態 ============ */
 var myId = "";          // このアプリでは「記録した人の名前」をそのまま使う
@@ -3742,6 +3752,266 @@ function showArchive(box, lead, r){
   box.appendChild(a);
 }
 
+/* ============ エクセルに書き出す ============
+   外部の部品を使わずに .xlsx を組み立てます（中身は ZIP です）。
+   圧縮はせず、そのまま詰めるだけ。Excel でも Numbers でも開けます。 */
+
+var CRC_TBL = (function(){
+  var t = new Uint32Array(256), c, n, k;
+  for(n = 0; n < 256; n++){
+    c = n;
+    for(k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(u8){
+  var c = 0xFFFFFFFF, i;
+  for(i = 0; i < u8.length; i++) c = CRC_TBL[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+/** ZIP をつくる。files = [{name, data(Uint8Array)}] */
+function zipStore(files){
+  var parts = [], central = [], offset = 0;
+  var now = new Date();
+  var zt = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+  var zd = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  function u16(a,p,v){ a[p] = v & 0xFF; a[p+1] = (v >>> 8) & 0xFF; }
+  function u32(a,p,v){ a[p] = v & 0xFF; a[p+1] = (v >>> 8) & 0xFF; a[p+2] = (v >>> 16) & 0xFF; a[p+3] = (v >>> 24) & 0xFF; }
+  var enc = new TextEncoder();
+  files.forEach(function(f){
+    var nm = enc.encode(f.name), data = f.data, c = crc32(data);
+    var h = new Uint8Array(30 + nm.length);
+    u32(h,0,0x04034b50); u16(h,4,20); u16(h,6,0x0800); u16(h,8,0);
+    u16(h,10,zt); u16(h,12,zd);
+    u32(h,14,c); u32(h,18,data.length); u32(h,22,data.length);
+    u16(h,26,nm.length); u16(h,28,0);
+    h.set(nm, 30);
+    parts.push(h, data);
+    var cd = new Uint8Array(46 + nm.length);
+    u32(cd,0,0x02014b50); u16(cd,4,20); u16(cd,6,20); u16(cd,8,0x0800); u16(cd,10,0);
+    u16(cd,12,zt); u16(cd,14,zd);
+    u32(cd,16,c); u32(cd,20,data.length); u32(cd,24,data.length);
+    u16(cd,28,nm.length); u16(cd,30,0); u16(cd,32,0); u16(cd,34,0); u16(cd,36,0);
+    u32(cd,38,0); u32(cd,42,offset);
+    cd.set(nm, 46);
+    central.push(cd);
+    offset += h.length + data.length;
+  });
+  var cLen = central.reduce(function(a,b){ return a + b.length; }, 0);
+  var end = new Uint8Array(22);
+  u32(end,0,0x06054b50); u16(end,4,0); u16(end,6,0);
+  u16(end,8,files.length); u16(end,10,files.length);
+  u32(end,12,cLen); u32(end,16,offset); u16(end,20,0);
+  return new Blob(parts.concat(central, [end]),
+    { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+function xEsc(v){
+  return String(v)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,"");
+}
+function colName(i){
+  var s = "", n = i + 1, r;
+  while(n > 0){ r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = (n - r - 1) / 26; }
+  return s;
+}
+/** Excel の日付は「1899/12/30 から何日目か」の数字です */
+function xlSerial(iso){
+  var p = String(iso).split("-");
+  if(p.length !== 3) return null;
+  var ms = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  if(isNaN(ms)) return null;
+  return Math.round((ms - Date.UTC(1899,11,30)) / 86400000);
+}
+/** 日付のセルにしたい値を包みます */
+function XD(v){ return v ? { d: v } : ""; }
+
+function sheetXml(sh){
+  var rows = sh.rows, out = [], r, c, cell, ref, v, ser;
+  for(r = 0; r < rows.length; r++){
+    var cells = [];
+    for(c = 0; c < rows[r].length; c++){
+      cell = rows[r][c];
+      if(cell === null || cell === undefined || cell === "") continue;
+      ref = colName(c) + (r + 1);
+      if(r === 0){
+        cells.push('<c r="' + ref + '" s="2" t="inlineStr"><is><t xml:space="preserve">' + xEsc(cell) + '</t></is></c>');
+      } else if(cell && typeof cell === "object" && cell.d){
+        ser = xlSerial(cell.d);
+        if(ser === null) cells.push('<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xEsc(cell.d) + '</t></is></c>');
+        else cells.push('<c r="' + ref + '" s="1"><v>' + ser + '</v></c>');
+      } else if(typeof cell === "number" && isFinite(cell)){
+        cells.push('<c r="' + ref + '"><v>' + cell + '</v></c>');
+      } else {
+        v = String(cell);
+        cells.push('<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xEsc(v) + '</t></is></c>');
+      }
+    }
+    out.push('<row r="' + (r + 1) + '">' + cells.join("") + '</row>');
+  }
+  var lastCol = colName(Math.max(0, (sh.cols || []).length - 1));
+  var cols = (sh.cols || []).map(function(w, i){
+    return '<col min="' + (i+1) + '" max="' + (i+1) + '" width="' + w + '" customWidth="1"/>';
+  }).join("");
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<sheetViews><sheetView workbookViewId="0">'
+    + '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+    + '</sheetView></sheetViews>'
+    + (cols ? '<cols>' + cols + '</cols>' : '')
+    + '<sheetData>' + out.join("") + '</sheetData>'
+    + '<autoFilter ref="A1:' + lastCol + rows.length + '"/>'
+    + '</worksheet>';
+}
+
+/** sheets = [{name, cols:[幅], rows:[[値,...]]}] */
+function xlsxBlob(sheets){
+  var enc = new TextEncoder();
+  var files = [];
+  function add(name, text){ files.push({ name: name, data: enc.encode(text) }); }
+
+  add("[Content_Types].xml",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+    + sheets.map(function(s, i){
+        return '<Override PartName="/xl/worksheets/sheet' + (i+1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+      }).join("")
+    + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    + '</Types>');
+
+  add("_rels/.rels",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+    + '</Relationships>');
+
+  add("xl/workbook.xml",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+    + sheets.map(function(s, i){
+        return '<sheet name="' + xEsc(String(s.name).slice(0,31)) + '" sheetId="' + (i+1) + '" r:id="rId' + (i+1) + '"/>';
+      }).join("")
+    + '</sheets></workbook>');
+
+  add("xl/_rels/workbook.xml.rels",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + sheets.map(function(s, i){
+        return '<Relationship Id="rId' + (i+1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i+1) + '.xml"/>';
+      }).join("")
+    + '<Relationship Id="rId' + (sheets.length+1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    + '</Relationships>');
+
+  add("xl/styles.xml",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy/m/d"/></numFmts>'
+    + '<fonts count="2"><font><sz val="11"/><name val="Yu Gothic"/></font>'
+    + '<font><b/><sz val="11"/><name val="Yu Gothic"/></font></fonts>'
+    + '<fills count="2"><fill><patternFill patternType="none"/></fill>'
+    + '<fill><patternFill patternType="gray125"/></fill></fills>'
+    + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + '<cellXfs count="3">'
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + '</cellXfs>'
+    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+    + '</styleSheet>');
+
+  sheets.forEach(function(sh, i){ add("xl/worksheets/sheet" + (i+1) + ".xml", sheetXml(sh)); });
+  return zipStore(files);
+}
+
+/** いまボードに入っている繁殖の記録を、2枚のシートにまとめます */
+function breedingSheets(){
+  var list = mares.slice().sort(byStage);
+
+  var s1 = { name: "繁殖牝馬一覧",
+    cols: [16,12,8,11,12,14, 11,11,11, 13,11, 12,13, 11,14, 24,20, 10,11],
+    rows: [[ "馬名","厩舎・分場","区分","自馬・預託馬","オーナー","種牡馬",
+             "分娩日","種付日","状態","妊娠鑑定の結果","鑑定日",
+             "分娩予定日","分娩まであと（日）","次の直検","次の直検の項目",
+             "メモ","予定しない項目","登録者","更新日" ]] };
+
+  var rows2 = [];
+  list.forEach(function(m){
+    var pd = currentPregDone(m);
+    var due = plannedFoaling(m);
+    var nx = nextExam(m);
+    s1.rows.push([
+      m.horse || "", m.place || "", m.category || "", m.category2 || "", m.owner || "", m.stallion || "",
+      XD(m.foalingDate), XD(m.breedingDate), mareStatus(m),
+      pd ? (pd.result || "") : "", pd ? XD(pd.date) : "",
+      XD(due), (due ? daysFrom(todayStr(), due) : ""),
+      nx ? XD(nx.date) : "", nx ? trl(nx.label) : "",
+      m.note || "", skippedNow(m).join("・"),
+      m.createdBy || "", m.updatedAt ? String(m.updatedAt).slice(0,10) : ""
+    ]);
+    /* 予定表に残っていない記録（取り込んだ鑑定、前のシーズンの分娩後直検など）も
+       拾えるように、記録そのものを端から見ます。 */
+    var dn = m.done || {};
+    Object.keys(dn).forEach(function(k){
+      var d = dn[k];
+      if(!d || !d.date) return;
+      rows2.push([ m.horse || "", d.date, d.kind || "", trl(d.label || ""),
+                   d.result || "", d.lf || "", d.rf || "", d.cl || "", d.ed || "",
+                   d.memo || "", d.by || "" ]);
+    });
+  });
+  rows2.sort(function(a, b){
+    if(a[0] !== b[0]) return String(a[0]).localeCompare(String(b[0]), "ja");
+    return String(a[1]).localeCompare(String(b[1]));
+  });
+
+  var s2 = { name: "直検・妊娠鑑定の記録",
+    cols: [16,11,11,14,11,9,9,8,11,28,10],
+    rows: [[ "馬名","日付","種別","項目","結果","左卵胞","右卵胞","黄体","子宮の浮腫","所見・申し送り","記録者" ]] };
+  rows2.forEach(function(r){ r[1] = XD(r[1]); s2.rows.push(r); });
+
+  return [s1, s2];
+}
+
+function exportFileName(){
+  var base = (farmNameNow || "牧場").replace(/[\\/:*?"<>|]/g, "");
+  var d = new Date();
+  return base + "_繁殖_" + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + ".xlsx";
+}
+
+/** パソコンなら保存、ホーム画面のアプリなら共有シートに回します */
+function saveBlob(blob, name){
+  var file = null;
+  try{ file = new File([blob], name, { type: blob.type }); }catch(e){ file = null; }
+  var standalone = (window.navigator.standalone === true);
+  if(standalone && file && navigator.canShare && navigator.canShare({ files: [file] })){
+    return navigator.share({ files: [file] })
+      .then(function(){ return "share"; })
+      .catch(function(err){
+        if(err && err.name === "AbortError") return "cancel";
+        return plainDownload(blob, name);
+      });
+  }
+  return Promise.resolve(plainDownload(blob, name));
+}
+function plainDownload(blob, name){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){ if(a.parentNode) a.remove(); URL.revokeObjectURL(url); }, 4000);
+  return "download";
+}
+
 function openSettings(){
   openSheet(tr("予定の設定"));
   var editable = canWrite();
@@ -3960,6 +4230,35 @@ function openSettings(){
 
     sheetBody.appendChild(season);
   }
+
+    var xl = el("div","detail-block");
+    xl.appendChild(el("h3", null, tr("エクセルに書き出す")));
+    xl.appendChild(el("div","log-meta",
+      tr("いま入っている繁殖の記録を、そのままエクセルのファイルにします。シーズンの途中でも、何度でも使えます。")));
+    var xb = el("button","btn wide", tr("エクセルに書き出す"));
+    xb.style.marginTop = "10px";
+    xb.addEventListener("click", async function(){
+      xb.disabled = true;
+      var keep = xb.textContent;
+      xb.textContent = tr("書き出しています…");
+      try{
+        var blob = xlsxBlob(breedingSheets());
+        var how = await saveBlob(blob, exportFileName());
+        if(how !== "cancel") toast(tr("書き出しました"));
+      }catch(e){
+        toast(tr("書き出せませんでした"));
+      }
+      xb.disabled = false;
+      xb.textContent = keep;
+    });
+    xl.appendChild(xb);
+    xl.appendChild(el("div","log-meta",
+      tr("シートは2枚です。1枚目が繁殖牝馬の一覧、2枚目が直検・妊娠鑑定の記録です。")));
+    if(window.navigator.standalone === true){
+      xl.appendChild(el("div","log-meta",
+        tr("ホーム画面のアイコンから開いているときは、共有の画面が出ます。「ファイルに保存」を選んでください。")));
+    }
+    sheetBody.appendChild(xl);
 
   var ver = el("p","field-hint", tr("アプリの版") + "：" + APP_VERSION);
   ver.style.textAlign = "center";
