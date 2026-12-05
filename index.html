@@ -1011,7 +1011,7 @@ function toast(msg){
 }
 
 /* 画面の版。設定のいちばん下に出ます。新しくしたらここも変えること */
-var APP_VERSION = "2026-12-05b";
+var APP_VERSION = "2026-12-05c";
 
 /* ============ 状態 ============ */
 var myId = "";          // このアプリでは「記録した人の名前」をそのまま使う
@@ -3981,7 +3981,7 @@ function breedingSheets(){
       pd ? (pd.result || "") : "", pd ? XD(pd.date) : "",
       XD(due), (due ? daysFrom(todayStr(), due) : ""),
       nx ? XD(nx.date) : "", nx ? trl(nx.label) : "",
-      m.note || "", skippedNow(m).join("・"),
+      m.note || "", "",
       m.createdBy || "", m.updatedAt ? String(m.updatedAt).slice(0,10) : ""
     ]);
     /* 予定表に残っていない記録（取り込んだ鑑定、前のシーズンの分娩後直検など）も
