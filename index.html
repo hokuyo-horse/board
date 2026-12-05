@@ -143,6 +143,7 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;padding:12px 12px 24px}
 .card.st-wait{border-left-color:var(--treat)}
 .card.st-cont{border-left-color:var(--cont)}
 .card.st-none{border-left-color:var(--line-strong)}
+.card.st-neg{border-left-color:var(--warn)}
 .card:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 
 .horse{font-size:21px;font-weight:700;line-height:1.25;letter-spacing:.01em;word-break:break-word}
@@ -495,6 +496,10 @@ en: {
 "空欄のままだと「今日の治療」に毎日出ます。日を入れると、その日まで出てきません。":"Left blank, the horse shows up in Today's treatments every day. With a date, it stays out until then.",
 "受胎":"Pregnant","直検継続":"Still checking","妊娠鑑定待ち":"Waiting for check","未設定":"Not set",
 "妊娠確認":"Pregnant","不受胎":"Not pregnant","双子":"Twins",
+"押すと今日の日付で妊娠鑑定として記録します。不受胎のときは区分も空胎になります。":"Tapping records a pregnancy check dated today. Not pregnant also sets the category to barren.",
+"受胎で記録しました":"Recorded as pregnant",
+"不受胎で記録しました。区分を空胎にしました":"Recorded as not pregnant. Category set to barren",
+"先に種付日を入れてください":"Enter the breeding date first",
 "吸収・流産":"Lost / aborted","要再検":"Recheck needed","その他":"Other",
 "異常なし":"Normal","卵胞確認":"Follicle seen","子宮内貯留あり":"Fluid in uterus","種付可":"Ready to breed",
 "実施":"Done","中止":"Cancelled","すべて":"All",
@@ -707,6 +712,10 @@ hi: {
 "空欄のままだと「今日の治療」に毎日出ます。日を入れると、その日まで出てきません。":"खाली छोड़ने पर घोड़ा हर दिन आज के इलाज में दिखेगा। दिन डालने पर उस दिन तक नहीं दिखेगा।",
 "受胎":"गर्भवती","直検継続":"जाँच जारी","妊娠鑑定待ち":"जाँच का इंतज़ार","未設定":"तय नहीं",
 "妊娠確認":"गर्भ पुष्ट","不受胎":"गर्भ नहीं","双子":"जुड़वाँ",
+"押すと今日の日付で妊娠鑑定として記録します。不受胎のときは区分も空胎になります。":"दबाने पर आज की तारीख से गर्भ जाँच दर्ज होगी। गर्भ नहीं होने पर श्रेणी भी खाली हो जाएगी।",
+"受胎で記録しました":"गर्भवती दर्ज किया",
+"不受胎で記録しました。区分を空胎にしました":"गर्भ नहीं दर्ज किया। श्रेणी खाली कर दी",
+"先に種付日を入れてください":"पहले ब्रीडिंग तारीख डालें",
 "吸収・流産":"गर्भपात","要再検":"दोबारा जाँच","その他":"अन्य",
 "異常なし":"सामान्य","卵胞確認":"फॉलिकल दिखा","子宮内貯留あり":"गर्भाशय में तरल","種付可":"ब्रीडिंग के लिए तैयार",
 "実施":"हो गया","中止":"रद्द","すべて":"सभी",
@@ -1011,7 +1020,7 @@ function toast(msg){
 }
 
 /* 画面の版。設定のいちばん下に出ます。新しくしたらここも変えること */
-var APP_VERSION = "2026-12-05c";
+var APP_VERSION = "2026-12-05d";
 
 /* ============ 状態 ============ */
 var myId = "";          // このアプリでは「記録した人の名前」をそのまま使う
@@ -1853,6 +1862,7 @@ function mareStatus(m){
   if(m.breedingDate){
     var last = currentPregDone(m);
     if(last && PREG_POSITIVE[last.result]) return "受胎";
+    if(last && PREG_NEGATIVE[last.result]) return "不受胎";
     if(!last) return "妊娠鑑定待ち";
     return "直検継続";
   }
@@ -1860,14 +1870,16 @@ function mareStatus(m){
   return "直検継続";
 }
 function statusChipClass(st){
-  return st === "受胎" ? "e" : st === "妊娠鑑定待ち" ? "t" : st === "直検継続" ? "b" : "n";
+  return st === "受胎" ? "e" : st === "不受胎" ? "w" : st === "妊娠鑑定待ち" ? "t"
+       : st === "直検継続" ? "b" : "n";
 }
 function stageClass(st){
-  return st === "受胎" ? "st-preg" : st === "妊娠鑑定待ち" ? "st-wait"
+  return st === "受胎" ? "st-preg" : st === "不受胎" ? "st-neg"
+       : st === "妊娠鑑定待ち" ? "st-wait"
        : st === "直検継続" ? "st-cont" : "st-none";
 }
-/* 並び順：受胎 → 妊娠鑑定待ち → 直検継続 → 未設定 */
-var STAGE_ORDER = { "受胎":0, "妊娠鑑定待ち":1, "直検継続":2, "未設定":3 };
+/* 並び順：受胎 → 妊娠鑑定待ち → 直検継続 → 不受胎 → 未設定 */
+var STAGE_ORDER = { "受胎":0, "妊娠鑑定待ち":1, "直検継続":2, "不受胎":3, "未設定":4 };
 function byStage(a, b){
   var sa = mareStatus(a), sb = mareStatus(b);
   if(STAGE_ORDER[sa] !== STAGE_ORDER[sb]) return STAGE_ORDER[sa] - STAGE_ORDER[sb];
@@ -1972,7 +1984,8 @@ function examList(){
   if(examFilter === "今日") return dueItems(todayStr());
   if(examFilter === "今週") return dueItems(addDays(todayStr(), 7));
   var list = mares.slice();
-  if(examFilter === "直検継続" || examFilter === "妊娠鑑定待ち" || examFilter === "受胎"){
+  if(examFilter === "直検継続" || examFilter === "妊娠鑑定待ち"
+     || examFilter === "受胎" || examFilter === "不受胎"){
     list = list.filter(function(m){ return mareStatus(m) === examFilter; });
   }
   return list;
@@ -2118,10 +2131,10 @@ function paintExam(view){
   bar.appendChild(addBtn);
   view.appendChild(bar);
 
-  var tally = {"直検継続":0, "妊娠鑑定待ち":0, "受胎":0, "未設定":0};
+  var tally = {"直検継続":0, "妊娠鑑定待ち":0, "受胎":0, "不受胎":0, "未設定":0};
   mares.forEach(function(m){ tally[mareStatus(m)]++; });
   var tl = el("div","tally");
-  [["直検継続", tally["直検継続"]], ["妊娠鑑定待ち", tally["妊娠鑑定待ち"]], ["受胎", tally["受胎"]], ["全頭", mares.length]].forEach(function(p){
+  [["直検継続", tally["直検継続"]], ["妊娠鑑定待ち", tally["妊娠鑑定待ち"]], ["受胎", tally["受胎"]], ["不受胎", tally["不受胎"]], ["全頭", mares.length]].forEach(function(p){
     var d = el("div");
     d.appendChild(el("span","n", String(p[1])));
     d.appendChild(el("span","l", tr(p[0])));
@@ -2130,7 +2143,7 @@ function paintExam(view){
   view.appendChild(tl);
 
   var f = el("div","filters");
-  ["今日","今週","直検継続","妊娠鑑定待ち","受胎","全頭"].forEach(function(p){
+  ["今日","今週","直検継続","妊娠鑑定待ち","受胎","不受胎","全頭"].forEach(function(p){
     var b = el("button", null, tr(p));
     b.setAttribute("aria-pressed", examFilter === p ? "true" : "false");
     b.addEventListener("click", function(){ examFilter = p; mareQuery = ""; paint(); });
@@ -3102,6 +3115,19 @@ function openMareDetail(id){
   }
   sheetBody.appendChild(pb);
 
+  if(canWrite() && m.breedingDate){
+    var quick = el("div","btn-row");
+    var bPos = el("button","btn e",tr("受胎"));
+    bPos.addEventListener("click", function(){ quickPreg(m, "受胎", bPos); });
+    quick.appendChild(bPos);
+    var bNeg = el("button","btn",tr("不受胎"));
+    bNeg.addEventListener("click", function(){ quickPreg(m, "不受胎", bNeg); });
+    quick.appendChild(bNeg);
+    sheetBody.appendChild(quick);
+    sheetBody.appendChild(el("div","log-meta",
+      tr("押すと今日の日付で妊娠鑑定として記録します。不受胎のときは区分も空胎になります。")));
+  }
+
   if(canWrite()){
     var actions = el("div","btn-row");
     var addManual = el("button","btn e",tr("次の直検日を手入力"));
@@ -3435,6 +3461,43 @@ function doneText(d){
   }
   return tr(d.result || "記録済");
 }
+/* 受胎・不受胎をひと押しで記録します。予定に残っていて日が来ている妊娠鑑定が
+   あれば、その回の記録として入れます。なければ今日の記録として足します。 */
+async function quickPreg(m, res, btn){
+  if(!m.breedingDate){ toast(tr("先に種付日を入れてください")); return; }
+  btn.disabled = true;
+  var td = todayStr();
+  var due = scheduleFor(m).filter(function(it){
+    return it.kind === "妊娠鑑定" && !it.done && it.date <= td;
+  });
+  var pick = due.length ? due[due.length-1] : null;
+  var key = pick ? pick.key : ("p@" + td + "@" + m.breedingDate);
+  var body = Object.assign({}, m);
+  delete body.id;
+  var nd = Object.assign({}, body.done || {});
+  nd[key] = {
+    label: pick ? pick.label : "妊娠鑑定",
+    kind: "妊娠鑑定",
+    date: td,
+    result: res,
+    memo: "",
+    by: myId || "",
+    at: new Date().toISOString()
+  };
+  body.done = nd;
+  var toBarren = PREG_NEGATIVE[res] ? true : false;
+  if(toBarren) body.category = "空胎";
+  body.updatedAt = new Date().toISOString();
+  var ok = await guardedWrite(function(){ return db.doc("mares/" + m.id).set(body); },
+    tr(toBarren ? "不受胎で記録しました。区分を空胎にしました" : "受胎で記録しました"));
+  btn.disabled = false;
+  if(ok){
+    m.done = nd;
+    if(toBarren) m.category = "空胎";
+    openMareDetail(m.id);
+  }
+}
+
 function openItemResult(m, it){
   var prev = it.done || null;   /* 記録済みを開き直したとき */
   openSheet(m.horse + "　" + trl(it.label));
@@ -3520,6 +3583,8 @@ function openItemResult(m, it){
     }
     nd[it.key] = rec;
     body.done = nd;
+    /* 不受胎とわかったら、区分も空胎にします */
+    if(!skip && rec.kind === "妊娠鑑定" && PREG_NEGATIVE[rec.result]) body.category = "空胎";
     if(!skip && bDate && bDate.value){
       body.breedingDate = bDate.value;
       if(bStallion && bStallion.value.trim()) body.stallion = bStallion.value.trim();
@@ -3530,6 +3595,7 @@ function openItemResult(m, it){
     btn.disabled = false;
     if(ok){
       m.done = nd;
+      m.category = body.category;
       if(!skip && bDate && bDate.value){ m.breedingDate = body.breedingDate; m.stallion = body.stallion; m.manual = body.manual; }
       openMareDetail(m.id);
     }
