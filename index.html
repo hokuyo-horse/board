@@ -563,6 +563,9 @@ en: {
 /* --- 繁殖 --- */
 "繁殖牝馬を登録":"Add a mare","繁殖情報を編集":"Edit mare",
 "馬名":"Horse name","場所":"Location","メモ":"Notes",
+"生年":"Year born","年齢":"Age","例：2016":"e.g. 2016",
+"生まれた年。入れると年齢が自動で出ます":"The year the mare was born. The age is worked out for you.",
+"{n}歳":"{n} yrs","{y}年生（{n}歳）":"born {y} ({n} yrs)","{y}年生":"born {y}",
 "分娩日":"Foaling date","種付日":"Breeding date",
 "基準の日付":"Key dates","これからの予定":"Upcoming",
 "予定しない":"Not scheduled","戻す":"Undo","必ず出ます":"Always shown",
@@ -766,6 +769,9 @@ hi: {
 
 "繁殖牝馬を登録":"घोड़ी जोड़ें","繁殖情報を編集":"घोड़ी की जानकारी बदलें",
 "馬名":"घोड़ी का नाम","場所":"जगह","メモ":"नोट",
+"生年":"जन्म वर्ष","年齢":"उम्र","例：2016":"जैसे 2016",
+"生まれた年。入れると年齢が自動で出ます":"घोड़ी का जन्म वर्ष। भरने पर उम्र अपने आप निकलती है।",
+"{n}歳":"{n} वर्ष","{y}年生（{n}歳）":"{y} में जन्म ({n} वर्ष)","{y}年生":"{y} में जन्म",
 "分娩日":"ब्याने की तारीख","種付日":"ब्रीडिंग की तारीख",
 "基準の日付":"मुख्य तारीखें","これからの予定":"आगे की योजना",
 "予定しない":"योजना न बनाएँ","戻す":"वापस","必ず出ます":"हमेशा दिखेगा",
@@ -1005,7 +1011,7 @@ function toast(msg){
 }
 
 /* 画面の版。設定のいちばん下に出ます。新しくしたらここも変えること */
-var APP_VERSION = "2026-12-05a";
+var APP_VERSION = "2026-12-05b";
 
 /* ============ 状態 ============ */
 var myId = "";          // このアプリでは「記録した人の名前」をそのまま使う
@@ -1271,7 +1277,7 @@ function cleanRec(r){
   return out;
 }
 
-var MARE_FIELDS = ["horse","place","foalingDate","breedingDate","stallion","category2","owner",
+var MARE_FIELDS = ["horse","place","birthYear","foalingDate","breedingDate","stallion","category2","owner",
                    "category","note","createdBy","createdAt","updatedAt"];
 
 /* 画面が渡してくる「馬まるごと」を、保存の形に直す */
@@ -1442,6 +1448,7 @@ function toMare(id, r){
   return {
     id: id,
     horse: r.horse || "", place: r.place || "",
+    birthYear: r.birthYear || "",
     foalingDate: r.foalingDate || "", breedingDate: r.breedingDate || "",
     stallion: r.stallion || "", category: r.category || "",
     category2: r.category2 || "", owner: r.owner || "",
@@ -2890,6 +2897,8 @@ function openMareForm(m){
   var horse = inp("text", m ? m.horse : "", tr("例：ブルーローズ"));
   horse.setAttribute("list","horseNames");
   var barn = barnPicker(m ? (m.place || "") : "");
+  var birth = inp("number", m ? (m.birthYear || "") : "", tr("例：2016"));
+  birth.min = "1960"; birth.max = String((new Date()).getFullYear());
   var foaling = inp("date", m ? (m.foalingDate || "") : "");
   var breeding = inp("date", m ? (m.breedingDate || "") : "");
   var stallion = inp("text", m ? (m.stallion || "") : "", tr("例：キングカメハメハ"));
@@ -2903,6 +2912,7 @@ function openMareForm(m){
   cat2.addEventListener("change", updOwner);
 
   sheetBody.appendChild(field(tr("馬名"), horse));
+  sheetBody.appendChild(field(tr("生年"), birth, tr("生まれた年。入れると年齢が自動で出ます")));
   sheetBody.appendChild(field(tr("区分"), cat));
   sheetBody.appendChild(field(tr("自馬・預託馬"), cat2));
   sheetBody.appendChild(ownerField);
@@ -2941,6 +2951,7 @@ function openMareForm(m){
     var body = {
       horse: horse.value.trim(),
       place: barn.value(),
+      birthYear: /^\d{4}$/.test(String(birth.value).trim()) ? String(birth.value).trim() : "",
       foalingDate: foaling.value || "",
       breedingDate: breeding.value || "",
       stallion: stallion.value.trim(),
@@ -2984,6 +2995,12 @@ function openMareDetail(id){
   stHead.appendChild(el("span","chip " + statusChipClass(stNow), tr(stNow)));
   info.appendChild(stHead);
   var g = el("div","rows");
+  if(m.birthYear){
+    g.appendChild(el("div","row-label",tr("生年")));
+    var ag2 = ageOf(m);
+    g.appendChild(el("div","row-value",
+      ag2 ? trf("{y}年生（{n}歳）", { y: m.birthYear, n: ag2 }) : trf("{y}年生", { y: m.birthYear })));
+  }
   g.appendChild(el("div","row-label",tr("分娩日")));
   g.appendChild(el("div","row-value", m.foalingDate ? fmtDate(m.foalingDate) : tr("未入力")));
   g.appendChild(el("div","row-label",tr("種付日")));
@@ -3194,6 +3211,14 @@ var RESULT_SETS = {
   "妊娠鑑定": ["受胎","不受胎","その他"],
   "その他処置": ["実施","中止","その他"]
 };
+/** 生年から今年の年齢を出します。馬の年齢は「今年－生年」で数えます。
+    生年で持っておけば、年が明けたら自動で1つ上がります。 */
+function ageOf(m){
+  var y = parseInt((m && m.birthYear) || "", 10);
+  if(!(y > 1950 && y < 2100)) return "";
+  var a = (new Date()).getFullYear() - y;
+  return (a >= 0 && a < 60) ? String(a) : "";
+}
 /* 繁殖牝馬の区分 */
 var CATEGORY_OPTS = ["未選択","上がり","空胎","子付き"];
 var CATEGORY2_OPTS = ["未選択","自馬","預託馬"];
@@ -3215,6 +3240,8 @@ function horseLine(m){
   var c = catOf(m);
   if(c) h.appendChild(el("span","hcat", tr(c)));
   if(cat2Of(m) === "預託馬") h.appendChild(el("span","hcat", tr("預託")));
+  var ag = ageOf(m);
+  if(ag) h.appendChild(el("span","place", trf("{n}歳", { n: ag })));
   if(m.place) h.appendChild(el("span","place", m.place));
   return h;
 }
@@ -3935,8 +3962,8 @@ function breedingSheets(){
   var list = mares.slice().sort(byStage);
 
   var s1 = { name: "繁殖牝馬一覧",
-    cols: [16,12,8,11,12,14, 11,11,11, 13,11, 12,13, 11,14, 24,20, 10,11],
-    rows: [[ "馬名","厩舎・分場","区分","自馬・預託馬","オーナー","種牡馬",
+    cols: [16,12,7,6,8,11,12,14, 11,11,11, 13,11, 12,13, 11,14, 24,20, 10,11],
+    rows: [[ "馬名","厩舎・分場","生年","年齢","区分","自馬・預託馬","オーナー","種牡馬",
              "分娩日","種付日","状態","妊娠鑑定の結果","鑑定日",
              "分娩予定日","分娩まであと（日）","次の直検","次の直検の項目",
              "メモ","予定しない項目","登録者","更新日" ]] };
@@ -3947,7 +3974,9 @@ function breedingSheets(){
     var due = plannedFoaling(m);
     var nx = nextExam(m);
     s1.rows.push([
-      m.horse || "", m.place || "", m.category || "", m.category2 || "", m.owner || "", m.stallion || "",
+      m.horse || "", m.place || "",
+      m.birthYear ? Number(m.birthYear) : "", ageOf(m) ? Number(ageOf(m)) : "",
+      m.category || "", m.category2 || "", m.owner || "", m.stallion || "",
       XD(m.foalingDate), XD(m.breedingDate), mareStatus(m),
       pd ? (pd.result || "") : "", pd ? XD(pd.date) : "",
       XD(due), (due ? daysFrom(todayStr(), due) : ""),
