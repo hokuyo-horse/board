@@ -500,6 +500,21 @@ en: {
 "受胎で記録しました":"Recorded as pregnant",
 "不受胎で記録しました。区分を空胎にしました":"Recorded as not pregnant. Category set to barren",
 "先に種付日を入れてください":"Enter the breeding date first",
+"分娩しました":"She has foaled",
+"分娩日を入れて、この馬を新しいカルテにします。種付日・種牡馬は消えて、区分は子付きになります。これまでの記録は残ります。":"Enter the foaling date to start a fresh record for this mare. The breeding date and sire are cleared and the category becomes with foal. Past records are kept.",
+"分娩したので新しいカルテにする":"She foaled — start a fresh record",
+"{horse}が分娩しました":"{horse} has foaled",
+"この日から{n}日後に分娩後の直検が出ます":"The post-foaling check appears {n} days after this date",
+"新しいカルテにすると":"Starting a fresh record will",
+"・分娩日がこの日になります":"· set the foaling date to this day",
+"・いまの種付日（{d}）を消します":"· clear the current breeding date ({d})",
+"・いまの種牡馬（{s}）を消します":"· clear the current sire ({s})",
+"・手入力の次の直検日を消します":"· clear the hand-entered next exam date",
+"・区分を子付きにします":"· set the category to with foal",
+"・これまでの直検・妊娠鑑定の記録はそのまま残ります":"· keep all past exam and pregnancy-check records",
+"新しいカルテにする":"Start a fresh record",
+"新しいカルテにしました":"Started a fresh record",
+"分娩日を入れてください":"Enter the foaling date",
 "吸収・流産":"Lost / aborted","要再検":"Recheck needed","その他":"Other",
 "異常なし":"Normal","卵胞確認":"Follicle seen","子宮内貯留あり":"Fluid in uterus","種付可":"Ready to breed",
 "実施":"Done","中止":"Cancelled","すべて":"All",
@@ -716,6 +731,21 @@ hi: {
 "受胎で記録しました":"गर्भवती दर्ज किया",
 "不受胎で記録しました。区分を空胎にしました":"गर्भ नहीं दर्ज किया। श्रेणी खाली कर दी",
 "先に種付日を入れてください":"पहले ब्रीडिंग तारीख डालें",
+"分娩しました":"बच्चा हो गया",
+"分娩日を入れて、この馬を新しいカルテにします。種付日・種牡馬は消えて、区分は子付きになります。これまでの記録は残ります。":"ब्याने की तारीख डालकर इस घोड़ी का नया रिकॉर्ड शुरू करें। ब्रीडिंग तारीख और स्टैलियन हट जाएँगे, श्रेणी बछेड़े के साथ हो जाएगी। पुराने रिकॉर्ड रहेंगे।",
+"分娩したので新しいカルテにする":"बच्चा हुआ — नया रिकॉर्ड शुरू करें",
+"{horse}が分娩しました":"{horse} का बच्चा हो गया",
+"この日から{n}日後に分娩後の直検が出ます":"इस तारीख के {n} दिन बाद ब्याने के बाद की जाँच दिखेगी",
+"新しいカルテにすると":"नया रिकॉर्ड शुरू करने पर",
+"・分娩日がこの日になります":"· ब्याने की तारीख यही हो जाएगी",
+"・いまの種付日（{d}）を消します":"· मौजूदा ब्रीडिंग तारीख ({d}) हट जाएगी",
+"・いまの種牡馬（{s}）を消します":"· मौजूदा स्टैलियन ({s}) हट जाएगा",
+"・手入力の次の直検日を消します":"· हाथ से डाली अगली जाँच तारीख हट जाएगी",
+"・区分を子付きにします":"· श्रेणी बछेड़े के साथ हो जाएगी",
+"・これまでの直検・妊娠鑑定の記録はそのまま残ります":"· पुरानी जाँच और गर्भ जाँच के रिकॉर्ड रहेंगे",
+"新しいカルテにする":"नया रिकॉर्ड शुरू करें",
+"新しいカルテにしました":"नया रिकॉर्ड शुरू किया",
+"分娩日を入れてください":"ब्याने की तारीख डालें",
 "吸収・流産":"गर्भपात","要再検":"दोबारा जाँच","その他":"अन्य",
 "異常なし":"सामान्य","卵胞確認":"फॉलिकल दिखा","子宮内貯留あり":"गर्भाशय में तरल","種付可":"ब्रीडिंग के लिए तैयार",
 "実施":"हो गया","中止":"रद्द","すべて":"सभी",
@@ -1020,7 +1050,7 @@ function toast(msg){
 }
 
 /* 画面の版。設定のいちばん下に出ます。新しくしたらここも変えること */
-var APP_VERSION = "2026-12-05d";
+var APP_VERSION = "2026-12-05e";
 
 /* ============ 状態 ============ */
 var myId = "";          // このアプリでは「記録した人の名前」をそのまま使う
@@ -2912,7 +2942,7 @@ function openMareForm(m){
   var barn = barnPicker(m ? (m.place || "") : "");
   var birth = inp("number", m ? (m.birthYear || "") : "", tr("例：2016"));
   birth.min = "1960"; birth.max = String((new Date()).getFullYear());
-  var foaling = inp("date", m ? (m.foalingDate || "") : "");
+  var foaling = inp("date", m ? (m.foalingDate || "") : "");  /* 画面には出しません。「分娩しました」から入れます */
   var breeding = inp("date", m ? (m.breedingDate || "") : "");
   var stallion = inp("text", m ? (m.stallion || "") : "", tr("例：キングカメハメハ"));
   stallion.setAttribute("list","stallionNames");
@@ -2931,7 +2961,6 @@ function openMareForm(m){
   sheetBody.appendChild(ownerField);
   updOwner();
   sheetBody.appendChild(field(tr("厩舎・分場"), barn.el, tr("一覧にないときは「＋ 新しく追加」を選んで名前を入れてください")));
-  sheetBody.appendChild(field(tr("分娩日"), foaling, trf("分娩後{n}日の直検日が出ます", { n: foalOffset() })));
   sheetBody.appendChild(field(tr("種付日"), breeding, tr("空欄でOK。直検で決まってから入れられます")));
   sheetBody.appendChild(field(tr("種牡馬"), stallion));
 
@@ -3184,6 +3213,17 @@ function openMareDetail(id){
   }
 
   if(canWrite()){
+    var born = el("div","detail-block");
+    born.style.marginTop = "18px";
+    born.appendChild(el("h3", null, tr("分娩しました")));
+    born.appendChild(el("div","log-meta",
+      tr("分娩日を入れて、この馬を新しいカルテにします。種付日・種牡馬は消えて、区分は子付きになります。これまでの記録は残ります。")));
+    var bornBtn = el("button","btn wide", tr("分娩したので新しいカルテにする"));
+    bornBtn.style.marginTop = "10px";
+    bornBtn.addEventListener("click", function(){ openFoalingForm(m); });
+    born.appendChild(bornBtn);
+    sheetBody.appendChild(born);
+
     var danger = el("div","detail-block");
     danger.style.marginTop = "18px";
     danger.appendChild(el("h3", null, tr("この馬を削除")));
@@ -3754,6 +3794,57 @@ function openBreedingForm(m){
     }
   });
   var back = el("button","btn",tr("やめる"));
+  back.addEventListener("click", function(){ openMareDetail(m.id); });
+  footBtns([back, save]);
+}
+
+/* ----- 分娩したので新しいカルテにする ----- */
+function openFoalingForm(m){
+  openSheet(trf("{horse}が分娩しました", { horse: m.horse }));
+  var date = inp("date", m.foalingDate || todayStr());
+  sheetBody.appendChild(field(tr("分娩日"), date,
+    trf("この日から{n}日後に分娩後の直検が出ます", { n: foalOffset() })));
+
+  var box = el("div","detail-block");
+  box.style.marginTop = "12px";
+  box.appendChild(el("h3", null, tr("新しいカルテにすると")));
+  var lines = [];
+  lines.push(tr("・分娩日がこの日になります"));
+  if(m.breedingDate) lines.push(trf("・いまの種付日（{d}）を消します", { d: fmtDate(m.breedingDate) }));
+  if(m.stallion) lines.push(trf("・いまの種牡馬（{s}）を消します", { s: m.stallion }));
+  if(m.manual && m.manual.date) lines.push(tr("・手入力の次の直検日を消します"));
+  lines.push(tr("・区分を子付きにします"));
+  lines.push(tr("・これまでの直検・妊娠鑑定の記録はそのまま残ります"));
+  lines.forEach(function(x){ box.appendChild(el("div","log-meta", x)); });
+  sheetBody.appendChild(box);
+
+  var save = el("button","btn e", tr("新しいカルテにする"));
+  save.addEventListener("click", async function(){
+    if(!date.value){ toast(tr("分娩日を入れてください")); date.focus(); return; }
+    save.disabled = true;
+    var body = Object.assign({}, m);
+    delete body.id;
+    body.foalingDate = date.value;
+    body.breedingDate = "";
+    body.stallion = "";
+    body.manual = null;
+    body.skip = {};
+    body.category = "子付き";
+    body.updatedAt = new Date().toISOString();
+    var ok = await guardedWrite(function(){ return db.doc("mares/" + m.id).set(body); },
+      tr("新しいカルテにしました"));
+    save.disabled = false;
+    if(ok){
+      m.foalingDate = body.foalingDate;
+      m.breedingDate = "";
+      m.stallion = "";
+      m.manual = null;
+      m.skip = {};
+      m.category = "子付き";
+      openMareDetail(m.id);
+    }
+  });
+  var back = el("button","btn", tr("やめる"));
   back.addEventListener("click", function(){ openMareDetail(m.id); });
   footBtns([back, save]);
 }
